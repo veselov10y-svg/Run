@@ -1,0 +1,713 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Симулятор бега</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ background:#fff;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ color:#17191e;
+}
+
+.wrapper{
+ max-width:850px;
+ margin:20px auto;
+ padding:12px;
+}
+
+h1{
+ font-size:25px;
+ margin:10px 0;
+}
+
+.description{
+ font-size:17px;
+ color:#555;
+ line-height:1.5;
+ margin-bottom:25px;
+}
+
+.simulator{
+ background:#f5f6f9;
+ border-radius:32px;
+ overflow:hidden;
+}
+
+.scene{
+ height:390px;
+ position:relative;
+ overflow:hidden;
+ background:linear-gradient(#244477,#65a9ee);
+ transition:background 1s;
+}
+
+.scene.cloudy{
+ background:linear-gradient(#63758a,#aab7c4);
+}
+
+.scene.rainy{
+ background:linear-gradient(#35465e,#71869e);
+}
+
+.scene.snowy{
+ background:linear-gradient(#879daf,#d4e2eb);
+}
+
+.scene.stormy{
+ background:linear-gradient(#182338,#59647a);
+}
+
+.mode{
+ position:absolute;
+ z-index:5;
+ top:25px;
+ left:25px;
+ background:#142d52;
+ color:white;
+ padding:12px 20px;
+ border-radius:12px;
+ font-size:16px;
+}
+
+.pause{
+ position:absolute;
+ z-index:10;
+ right:22px;
+ top:22px;
+ width:65px;
+ height:65px;
+ border:0;
+ border-radius:50%;
+ background:#e3e7ee;
+ font-size:25px;
+ cursor:pointer;
+}
+
+.weather-sun{
+ position:absolute;
+ top:75px;
+ left:13%;
+ width:40px;
+ height:40px;
+ border-radius:50%;
+ background:#ffeb81;
+ box-shadow:0 0 35px 15px #ffe77a55;
+}
+
+.cloud{
+ position:absolute;
+ top:75px;
+ left:45%;
+ width:100px;
+ height:35px;
+ border-radius:40px;
+ background:#dce5ee;
+ display:none;
+}
+
+.cloud:before,.cloud:after{
+ content:"";
+ position:absolute;
+ background:inherit;
+ border-radius:50%;
+}
+
+.cloud:before{
+ width:45px;height:45px;top:-20px;left:15px;
+}
+
+.cloud:after{
+ width:55px;height:55px;top:-25px;right:10px;
+}
+
+.land{
+ position:absolute;
+ bottom:78px;
+ height:100px;
+ width:100%;
+ background:#174e55;
+ clip-path:polygon(0 45%,8% 25%,16% 45%,27% 28%,40% 43%,52% 25%,65% 45%,78% 24%,90% 40%,100% 20%,100% 100%,0 100%);
+}
+
+.trees{
+ position:absolute;
+ bottom:78px;
+ width:100%;
+ height:115px;
+ display:flex;
+ justify-content:space-around;
+ align-items:flex-end;
+}
+
+.tree{
+ position:relative;
+ width:0;
+ height:0;
+ border-left:19px solid transparent;
+ border-right:19px solid transparent;
+ border-bottom:72px solid #103d43;
+}
+
+.tree:after{
+ content:"";
+ position:absolute;
+ top:24px;
+ left:-14px;
+ border-left:14px solid transparent;
+ border-right:14px solid transparent;
+ border-bottom:48px solid #103d43;
+}
+
+.road{
+ position:absolute;
+ bottom:0;
+ width:100%;
+ height:78px;
+ background:linear-gradient(#596477,#202c40);
+ border-top:3px solid #9ca7b8;
+}
+
+.road-lines{
+ display:flex;
+ justify-content:space-around;
+ margin-top:32px;
+}
+
+.road-lines span{
+ width:35px;
+ height:6px;
+ border-radius:5px;
+ background:#aab3c1;
+}
+
+.runner{
+ position:absolute;
+ width:150px;
+ height:235px;
+ left:50%;
+ bottom:80px;
+ transform:translateX(-50%);
+ z-index:4;
+}
+
+.runner svg{
+ width:100%;
+ height:100%;
+ overflow:visible;
+}
+
+.runner-body{
+ transform-origin:75px 125px;
+ animation:runBody .45s infinite alternate ease-in-out;
+}
+
+.leg1,.leg2,.arm1,.arm2{
+ transform-box:fill-box;
+}
+
+.leg1{transform-origin:top center;animation:legA .45s infinite alternate ease-in-out}
+.leg2{transform-origin:top center;animation:legB .45s infinite alternate ease-in-out}
+.arm1{transform-origin:top center;animation:armA .45s infinite alternate ease-in-out}
+.arm2{transform-origin:top center;animation:armB .45s infinite alternate ease-in-out}
+
+@keyframes runBody{
+ from{transform:translateY(0) rotate(-2deg)}
+ to{transform:translateY(-7px) rotate(2deg)}
+}
+@keyframes legA{
+ from{transform:rotate(-30deg)}
+ to{transform:rotate(30deg)}
+}
+@keyframes legB{
+ from{transform:rotate(30deg)}
+ to{transform:rotate(-30deg)}
+}
+@keyframes armA{
+ from{transform:rotate(35deg)}
+ to{transform:rotate(-35deg)}
+}
+@keyframes armB{
+ from{transform:rotate(-35deg)}
+ to{transform:rotate(35deg)}
+}
+
+.ground-shadow{
+ position:absolute;
+ bottom:68px;
+ left:43%;
+ width:90px;
+ height:12px;
+ border-radius:50%;
+ background:#101d36aa;
+}
+
+.paused .runner-body,
+.paused .leg1,.paused .leg2,
+.paused .arm1,.paused .arm2{
+ animation-play-state:paused;
+}
+
+.weather-layer{
+ position:absolute;
+ inset:0;
+ pointer-events:none;
+ z-index:6;
+ display:none;
+ overflow:hidden;
+}
+
+.rainy .weather-layer,
+.stormy .weather-layer,
+.snowy .weather-layer{
+ display:block;
+}
+
+.drop{
+ position:absolute;
+ top:-30px;
+ left:var(--x);
+ height:25px;
+ width:2px;
+ background:#d9ecff99;
+ animation:rainFall var(--speed) linear infinite;
+ animation-delay:var(--delay);
+}
+
+@keyframes rainFall{
+ to{transform:translate(-50px,450px)}
+}
+
+.snow{
+ position:absolute;
+ left:var(--x);
+ top:-20px;
+ width:7px;
+ height:7px;
+ border-radius:50%;
+ background:white;
+ animation:snowFall var(--speed) linear infinite;
+ animation-delay:var(--delay);
+}
+
+@keyframes snowFall{
+ to{transform:translate(40px,430px) rotate(360deg)}
+}
+
+.wind{
+ position:absolute;
+ color:#d8eaff99;
+ font-size:32px;
+ top:115px;
+ left:65%;
+ transition:transform .3s;
+}
+
+.stats{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ text-align:center;
+ padding:25px 8px;
+ border-bottom:2px solid #e0e3e9;
+}
+
+.stat-label{
+ color:#64666c;
+ font-size:17px;
+ margin-bottom:7px;
+}
+
+.stat-value{
+ font-size:23px;
+ font-weight:600;
+}
+
+.controls{
+ padding:25px 24px 35px;
+}
+
+.control{
+ margin-bottom:29px;
+}
+
+.control-title{
+ font-size:19px;
+ color:#60636a;
+ margin-bottom:17px;
+}
+
+.control-row{
+ display:flex;
+ align-items:center;
+ gap:15px;
+}
+
+input[type=range]{
+ flex:1;
+ min-width:0;
+ accent-color:#2457e6;
+ height:7px;
+ cursor:pointer;
+}
+
+.value{
+ min-width:105px;
+ text-align:right;
+ font-size:19px;
+ font-weight:600;
+}
+
+select{
+ width:100%;
+ padding:17px;
+ border:2px solid #dce0e7;
+ border-radius:15px;
+ background:#e9ebf0;
+ font-size:18px;
+ outline:none;
+ color:#17191e;
+}
+
+.paused-label{
+ display:none;
+ position:absolute;
+ z-index:8;
+ top:45%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ color:white;
+ font-size:26px;
+ font-weight:bold;
+ text-shadow:0 2px 8px #000;
+}
+
+.paused .paused-label{display:block}
+
+@media(max-width:500px){
+ .wrapper{padding:0;margin:0}
+ .description{padding:0 18px}
+ h1{padding:0 18px}
+ .simulator{border-radius:0 0 30px 30px}
+ .scene{height:350px}
+ .runner{width:135px;height:215px}
+ .stats{padding:23px 3px}
+ .stat-label{font-size:14px}
+ .stat-value{font-size:18px}
+ .controls{padding:28px 20px 35px}
+ .control-title{font-size:18px}
+ .value{font-size:17px;min-width:100px}
+}
+</style>
+</head>
+
+<body>
+<div class="wrapper">
+
+<h1>Симулятор бега</h1>
+<p class="description">
+Настрой скорость бега, погодные условия, температуру и силу ветра.
+</p>
+
+<div class="simulator">
+
+<div class="scene" id="scene">
+
+<div class="mode" id="mode">Комфортный режим</div>
+
+<button class="pause" id="pause">Ⅱ</button>
+
+<div class="weather-sun" id="sun"></div>
+<div class="cloud" id="cloud"></div>
+
+<div class="wind" id="windIcon">←</div>
+
+<div class="land"></div>
+
+<div class="trees">
+<div class="tree"></div><div class="tree"></div>
+<div class="tree"></div><div class="tree"></div>
+<div class="tree"></div><div class="tree"></div>
+<div class="tree"></div><div class="tree"></div>
+</div>
+
+<div class="road">
+<div class="road-lines">
+<span></span><span></span><span></span><span></span>
+<span></span><span></span><span></span><span></span>
+</div>
+</div>
+
+<div class="ground-shadow"></div>
+
+<div class="runner">
+<svg viewBox="0 0 150 235">
+<g class="runner-body">
+
+<!-- Голова -->
+<circle cx="83" cy="30" r="16" fill="#edb58b"/>
+<path d="M68 27 Q72 8 94 23" fill="#292b32"/>
+<circle cx="90" cy="28" r="2" fill="#222"/>
+
+<!-- Тело -->
+<path d="M76 48 Q65 58 65 94 L82 118 L101 79 L89 53Z"
+fill="#f28b35"/>
+
+<path d="M73 52 L83 61 L72 87 L91 103 L82 111 L62 91Z"
+fill="#ffb43b"/>
+
+<!-- Руки -->
+<g class="arm1">
+<path d="M72 57 L54 88 L43 104"
+stroke="#eab18a" stroke-width="10" stroke-linecap="round" fill="none"/>
+</g>
+
+<g class="arm2">
+<path d="M88 59 L105 83 L122 72"
+stroke="#eab18a" stroke-width="10" stroke-linecap="round" fill="none"/>
+</g>
+
+<!-- Ноги -->
+<g class="leg1">
+<path d="M76 112 L99 151 L115 188"
+stroke="#243b55" stroke-width="15" stroke-linecap="round" fill="none"/>
+<path d="M115 188 L128 190" stroke="#42bce8" stroke-width="9" stroke-linecap="round"/>
+</g>
+
+<g class="leg2">
+<path d="M76 112 L54 151 L17 164"
+stroke="#243b55" stroke-width="15" stroke-linecap="round" fill="none"/>
+<path d="M17 164 L7 178" stroke="#e6a779" stroke-width="9" stroke-linecap="round"/>
+</g>
+
+</g>
+</svg>
+</div>
+
+<div class="weather-layer" id="weatherLayer"></div>
+<div class="paused-label">ПАУЗА</div>
+
+</div>
+
+<div class="stats">
+<div>
+<div class="stat-label">Пульс</div>
+<div class="stat-value" id="pulse">103 уд/мин</div>
+</div>
+<div>
+<div class="stat-label">Мощность</div>
+<div class="stat-value" id="power">376 Вт</div>
+</div>
+<div>
+<div class="stat-label">Расход</div>
+<div class="stat-value" id="calories">391 ккал/ч</div>
+</div>
+</div>
+
+<div class="controls">
+
+<div class="control">
+<div class="control-title">Скорость бега</div>
+<div class="control-row">
+<input type="range" id="speed" min="0" max="25" step="0.5" value="11.5">
+<div class="value" id="speedValue">11,5 км/ч</div>
+</div>
+</div>
+
+<div class="control">
+<div class="control-title">Погода</div>
+<select id="weather">
+<option value="clear">Ясно</option>
+<option value="cloudy">Облачно</option>
+<option value="rainy">Дождь</option>
+<option value="snowy">Снег</option>
+<option value="stormy">Гроза</option>
+</select>
+</div>
+
+<div class="control">
+<div class="control-title">Температура</div>
+<div class="control-row">
+<input type="range" id="temp" min="-20" max="40" value="16">
+<div class="value" id="tempValue">16 °C</div>
+</div>
+</div>
+
+<div class="control">
+<div class="control-title">Ветер</div>
+<div class="control-row">
+<input type="range" id="wind" min="-15" max="15" value="-3">
+<div class="value" id="windValue">3 м/с встреч.</div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+
+<script>
+const scene=document.getElementById("scene");
+const speed=document.getElementById("speed");
+const temp=document.getElementById("temp");
+const wind=document.getElementById("wind");
+const weather=document.getElementById("weather");
+
+const runner=document.querySelector(".runner");
+const pause=document.getElementById("pause");
+const layer=document.getElementById("weatherLayer");
+
+let isPaused=false;
+
+function format(n){
+ return String(n).replace(".",",");
+}
+
+function updateSpeed(){
+ const s=Number(speed.value);
+ document.getElementById("speedValue").textContent=
+ format(s)+" км/ч";
+
+ // Скорость анимации
+ const duration=s===0?999:Math.max(0.15,0.8-s/45);
+
+ document.querySelectorAll(
+ ".leg1,.leg2,.arm1,.arm2,.runner-body"
+ ).forEach(el=>{
+ el.style.animationDuration=duration+"s";
+ });
+
+ // Движение пейзажа
+ document.querySelectorAll(".road-lines,.trees").forEach(el=>{
+ el.style.animation="none";
+ el.style.transform="translateX(0)";
+ });
+
+ updateStats();
+ updateMode();
+}
+
+function updateStats(){
+ const s=Number(speed.value);
+ const t=Number(temp.value);
+ const w=Number(wind.value);
+
+ const pulse=Math.round(65+s*5.2+Math.max(0,t-18)*0.4+Math.abs(w)*0.4);
+ const power=Math.round(s*s*2.8+20);
+ const calories=Math.round(55+s*29+Math.max(0,t-20)*3+Math.abs(w)*2);
+
+ document.getElementById("pulse").textContent=pulse+" уд/мин";
+ document.getElementById("power").textContent=power+" Вт";
+ document.getElementById("calories").textContent=calories+" ккал/ч";
+}
+
+function updateMode(){
+ const s=Number(speed.value);
+ const t=Number(temp.value);
+ const w=Math.abs(Number(wind.value));
+
+ let mode="Комфортный режим";
+
+ if(s>18)mode="Интенсивный бег";
+ else if(s>12)mode="Активный бег";
+ else if(s<5)mode="Лёгкий бег";
+
+ if(t>28)mode="Жаркая погода";
+ if(t<-5)mode="Холодная погода";
+ if(w>9)mode="Сильный ветер";
+
+ document.getElementById("mode").textContent=mode;
+}
+
+function updateWeather(){
+ const type=weather.value;
+
+ scene.className="scene "+type;
+
+ document.getElementById("sun").style.display=
+ type==="clear"?"block":"none";
+
+ document.getElementById("cloud").style.display=
+ type==="cloudy"?"block":"none";
+
+ layer.innerHTML="";
+
+ if(type==="rainy"||type==="stormy"){
+  for(let i=0;i<100;i++){
+   const drop=document.createElement("div");
+   drop.className="drop";
+   drop.style.setProperty("--x",Math.random()*100+"%");
+   drop.style.setProperty("--speed",0.4+Math.random()*0.6+"s");
+   drop.style.setProperty("--delay",-Math.random()*2+"s");
+   layer.appendChild(drop);
+  }
+ }
+
+ if(type==="snowy"){
+  for(let i=0;i<65;i++){
+   const snow=document.createElement("div");
+   snow.className="snow";
+   snow.style.setProperty("--x",Math.random()*100+"%");
+   snow.style.setProperty("--speed",3+Math.random()*5+"s");
+   snow.style.setProperty("--delay",-Math.random()*5+"s");
+   layer.appendChild(snow);
+  }
+ }
+
+ if(type==="stormy"){
+  scene.style.backgroundColor="#253047";
+ }
+
+ updateMode();
+}
+
+function updateTemp(){
+ document.getElementById("tempValue").textContent=
+ temp.value+" °C";
+ updateStats();
+ updateMode();
+}
+
+function updateWind(){
+ const w=Number(wind.value);
+ const el=document.getElementById("windValue");
+ const icon=document.getElementById("windIcon");
+
+ if(w<0){
+  el.textContent=Math.abs(w)+" м/с встреч.";
+  icon.textContent="←";
+ }else if(w>0){
+  el.textContent=w+" м/с попут.";
+  icon.textContent="→";
+ }else{
+  el.textContent="0 м/с";
+  icon.textContent="↔";
+ }
+
+ icon.style.transform=`translateX(${w*2}px)`;
+ updateStats();
+ updateMode();
+}
+
+speed.addEventListener("input",updateSpeed);
+temp.addEventListener("input",updateTemp);
+wind.addEventListener("input",updateWind);
+weather.addEventListener("change",updateWeather);
+
+pause.addEventListener("click",()=>{
+ isPaused=!isPaused;
+ scene.classList.toggle("paused",isPaused);
+ pause.textContent=isPaused?"▶":"Ⅱ";
+});
+
+updateSpeed();
+updateTemp();
+updateWind();
+updateWeather();
+</script>
+</body>
+</html>
