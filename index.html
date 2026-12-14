@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Симуляция бега вдоль трассы</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0b0d13; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .card { background: #fff; border-radius: 28px; width: 100%; max-width: 440px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+    .canvas-wrapper { position: relative; width: 100%; height: 245px; border-radius: 20px; overflow: hidden; background: #141824; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .pause-btn { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.92); border: none; cursor: pointer; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+    .pause-btn:active { transform: scale(0.92); }
+    .pause-icon { display: flex; gap: 4px; }
+    .pause-icon span { display: block; width: 4px; height: 14px; background: #1a1d24; border-radius: 2px; }
+    .play-icon { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 12px solid #1a1d24; margin-left: 3px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; padding: 18px 0; border-bottom: 1px solid #f0f2f5; gap: 8px; }
+    .metric-label { font-size: 12px; color: #6e7787; margin-bottom: 6px; }
+    .metric-value { font-size: 17px; font-weight: 600; color: #14171f; }
+    .controls { padding-top: 18px; display: flex; flex-direction: column; gap: 18px; }
+    .control-group { display: flex; flex-direction: column; gap: 9px; }
+    .control-header { display: flex; justify-content: space-between; align-items: center; }
+    .control-title { font-size: 15px; color: #1e232e; font-weight: 500; }
+    .control-val { font-size: 15px; font-weight: 600; color: #14171f; }
+    input[type="range"] { -webkit-appearance: none; width: 100%; height: 5px; background: #e2e8f0; border-radius: 5px; outline: none; cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #2b44ff; cursor: pointer; box-shadow: 0 2px 6px rgba(43,68,255,0.4); }
+    .weather-tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: #f2f4f8; padding: 4px; border-radius: 12px; gap: 4px; }
+    .weather-tab { border: none; background: transparent; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 500; color: #5a6475; cursor: pointer; transition: 0.2s; }
+    .weather-tab.active { background: #fff; color: #14171f; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="canvas-wrapper">
+    <canvas id="scene"></canvas>
+    <button class="pause-btn" id="pauseBtn" aria-label="Пауза">
+      <div class="pause-icon" id="btnIcon"><span></span><span></span></div>
+    </button>
+  </div>
+  <div class="metrics">
+    <div><div class="metric-label">Пульс</div><div class="metric-value" id="bpmVal">142 уд/м</div></div>
+    <div><div class="metric-label">Темп бега</div><div class="metric-value" id="paceVal">5:00 /км</div></div>
+    <div><div class="metric-label">Затраты</div><div class="metric-value" id="calVal">680 ккал/ч</div></div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-header"><span class="control-title">Погода</span></div>
+      <div class="weather-tabs">
+        <button class="weather-tab" data-weather="clear">Ясно</button>
+        <button class="weather-tab" data-weather="rain">Дождь</button>
+        <button class="weather-tab active" data-weather="snow">Снег</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <div class="control-header"><span class="control-title">Скорость бега</span><span class="control-val" id="speedDisplay">12 км/ч</span></div>
+      <input type="range" id="speedSlider" min="5" max="22" step="1" value="12">
+    </div>
+    <div class="control-group">
+      <div class="control-header"><span class="control-title">Встречный ветер</span><span class="control-val" id="windDisplay">8 м/с</span></div>
+      <input type="range" id="windSlider" min="0" max="25" step="1" value="8">
+    </div>
+  </div>
+</div>
+<script>
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * 2;
+    canvas.height = rect.height * 2;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  let state = { paused: false, speed: 12, wind: 8, weather: 'snow' };
+  const speedSlider = document.getElementById('speedSlider');
+  const windSlider = document.getElementById('windSlider');
+  const speedDisplay = document.getElementById('speedDisplay');
+  const windDisplay = document.getElementById('windDisplay');
+  const bpmVal = document.getElementById('bpmVal');
+  const paceVal = document.getElementById('paceVal');
+  const calVal = document.getElementById('calVal');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const btnIcon = document.getElementById('btnIcon');
+  const weatherTabs = document.querySelectorAll('.weather-tab');
+
+  const particles = Array.from({ length: 90 }, () => ({
+    x: Math.random() * 480, y: Math.random() * 260,
+    r: Math.random() * 2.4 + 1.1, vy: Math.random() * 1.6 + 1, alpha: Math.random() * 0.6 + 0.3
+  }));
+
+  const carColors = ['#e63946', '#f4a261', '#e9ecef', '#457b9d', '#2a9d8f', '#adb5bd'];
+  let cars = [
+    { x: 60, lane: 0, speed: 3.2, color: '#e63946', w: 54, h: 18 },
+    { x: 310, lane: 0, speed: 2.7, color: '#e9ecef', w: 58, h: 20 },
+    { x: 140, lane: 1, speed: 3.5, color: '#457b9d', w: 56, h: 19 },
+    { x: 380, lane: 1, speed: 2.9, color: '#f4a261', w: 52, h: 18 }
+  ];
+
+  let roadOffset = 0, pathOffset = 0, runPhase = 0;
+
+  function updateMetrics() {
+    const wp = state.weather === 'snow' ? 8 : (state.weather === 'rain' ? 4 : 0);
+    const bpm = Math.round(75 + state.speed * 4.8 + state.wind * 1.1 + wp);
+    const mpk = 60 / state.speed;
+    const mins = Math.floor(mpk);
+    const secs = Math.round((mpk - mins) * 60).toString().padStart(2, '0');
+    const kcal = Math.round(state.speed * 52 + state.wind * 6 + wp * 4);
+    bpmVal.textContent = `${bpm} уд/м`;
+    paceVal.textContent = `${mins}:${secs} /км`;
+    calVal.textContent = `${kcal} ккал/ч`;
+  }
+
+  function updateSliderFill(s) {
+    const pct = ((s.value - s.min) / (s.max - s.min)) * 100;
+    s.style.background = `linear-gradient(to right, #2b44ff ${pct}%, #e2e8f0 ${pct}%)`;
+  }
+
+  speedSlider.addEventListener('input', (e) => {
+    state.speed = Number(e.target.value);
+    speedDisplay.textContent = `${state.speed} км/ч`;
+    updateSliderFill(speedSlider); updateMetrics();
+  });
+
+  windSlider.addEventListener('input', (e) => {
+    state.wind = Number(e.target.value);
+    windDisplay.textContent = `${state.wind} м/с`;
+    updateSliderFill(windSlider); updateMetrics();
+  });
+
+  weatherTabs.forEach(tab => tab.addEventListener('click', () => {
+    weatherTabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    state.weather = tab.dataset.weather;
+    updateMetrics();
+  }));
+
+  pauseBtn.addEventListener('click', () => {
+    state.paused = !state.paused;
+    btnIcon.className = state.paused ? 'play-icon' : 'pause-icon';
+    btnIcon.innerHTML = state.paused ? '' : '<span></span><span></span>';
+  });
+
+  function drawCar(car, roadTop) {
+    const dir = car.lane === 0 ? -1 : 1;
+    const y = car.lane === 0 ? roadTop + 4 : roadTop + 25;
+    ctx.save();
+    ctx.translate(car.x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(-2, car.h - 2, car.w + 4, 5);
+
+    const beam = ctx.createLinearGradient(dir === 1 ? car.w : 0, 0, dir === 1 ? car.w + 55 : -55, 0);
+    beam.addColorStop(0, 'rgba(255,248,200,0.35)');
+    beam.addColorStop(1, 'rgba(255,248,200,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    if (dir === 1) { ctx.moveTo(car.w, 8); ctx.lineTo(car.w + 55, 0); ctx.lineTo(car.w + 55, 20); ctx.lineTo(car.w, 14); }
+    else { ctx.moveTo(0, 8); ctx.lineTo(-55, 0); ctx.lineTo(-55, 20); ctx.lineTo(0, 14); }
+    ctx.fill();
+
+    ctx.fillStyle = car.color;
+    ctx.beginPath(); ctx.roundRect(0, 6, car.w, car.h - 6, 4); ctx.fill();
+
+    ctx.fillStyle = '#1c2230';
+    ctx.beginPath(); ctx.roundRect(dir === 1 ? 10 : 12, 0, car.w - 22, 8, 3); ctx.fill();
+
+    if (dir === 1) {
+      ctx.fillStyle = '#fff3b0'; ctx.fillRect(car.w - 3, 9, 3, 4);
+      ctx.fillStyle = '#ff2a2a'; ctx.fillRect(0, 9, 3, 4);
+    } else {
+      ctx.fillStyle = '#fff3b0'; ctx.fillRect(0, 9, 3, 4);
+      ctx.fillStyle = '#ff2a2a'; ctx.fillRect(car.w - 3, 9, 3, 4);
+    }
+
+    ctx.fillStyle = '#090b10';
+    ctx.beginPath(); ctx.arc(12, car.h, 4.5, 0, Math.PI * 2); ctx.arc(car.w - 12, car.h, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRunner(x, y, phase, lean) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(0, 46, 20 - Math.abs(Math.sin(phase)) * 4, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.translate(0, Math.abs(Math.sin(phase)) * -5.5);
+    ctx.rotate(lean);
+
+    function drawLimb(hx, hy, a1, a2, col, stripe, w, leg) {
+      const l1 = 18, l2 = 17;
+      const mx = hx + Math.sin(a1) * l1, my = hy + Math.cos(a1) * l1;
+      const ex = mx + Math.sin(a1 + a2) * l2, ey = my + Math.cos(a1 + a2) * l2;
+
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+
